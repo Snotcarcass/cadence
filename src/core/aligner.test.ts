@@ -342,4 +342,26 @@ describe('VoiceAligner', () => {
     expect(jump.moved).toBe(true);
     expect(jump.tokenIndex).toBeGreaterThan(stopPoint);
   });
+
+  it('fast path: single-word interims advance immediately without losing repeat protection', () => {
+    const script = 'Good morning everyone. Today we launch the platform.';
+    const aligner = new VoiceAligner(script);
+    // Word-by-word interim stream (the karaoke hot case)
+    const words = ['good', 'morning', 'everyone', 'today', 'we', 'launch', 'the', 'platform'];
+    let spoken = '';
+    for (const w of words) {
+      spoken = spoken ? `${spoken} ${w}` : w;
+      const r = aligner.processTranscript({ utteranceId: 1, isFinal: false, text: spoken });
+      expect(r.moved).toBe(true);
+    }
+    expect(aligner.getScript().tokens[aligner.getCursorTokenIndex()].raw).toBe('platform.');
+    // Stumble repeat in a new utterance must still hold (not fast-advance backward)
+    const repeat = aligner.processTranscript({
+      utteranceId: 2,
+      isFinal: true,
+      text: 'we launch the platform',
+    });
+    expect(repeat.moved).toBe(false);
+    expect(aligner.getCursorTokenIndex()).toBe(aligner.getScript().tokens.length - 1);
+  });
 });

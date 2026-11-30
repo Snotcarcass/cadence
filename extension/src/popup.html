@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cadence Karaoke</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="card">
+      <header>
+        <div class="brand"><span class="badge">C</span><div><strong>Cadence Karaoke</strong><span class="sub">Speak &amp; highlight · lowest latency</span></div></div>
+        <span id="statePill" class="pill idle">Idle</span>
+      </header>
+
+      <div id="heardBox" class="heard">—</div>
+      <div id="metaLine" class="meta">—</div>
+
+      <div class="actions">
+        <button id="toggleBtn" class="primary">▶ Start listening</button>
+        <button id="rescanBtn">Rescan page</button>
+      </div>
+
+      <details open>
+        <summary>Speech settings</summary>
+        <label>Engine
+          <select id="engineSel">
+            <option value="web-speech">Web Speech (fastest, built-in)</option>
+            <option value="deepgram-cloud">Deepgram Live (BYOK, best accuracy)</option>
+          </select>
+        </label>
+        <label>Language
+          <select id="langSel"></select>
+        </label>
+        <div id="deepgramFields" hidden>
+          <label>Deepgram API key (stored locally only)
+            <input id="dgKey" type="password" placeholder="dg-…" autocomplete="off" />
+          </label>
+          <label>Deepgram model
+            <input id="dgModel" type="text" placeholder="nova-2" />
+          </label>
+        </div>
+      </details>
+
+      <details>
+        <summary>Highlight</summary>
+        <label>Active word <input id="activeColor" type="color" /></label>
+        <label>Spoken words <input id="spokenColor" type="color" /></label>
+        <label class="check"><input id="autoScroll" type="checkbox" /> Auto-scroll to active word</label>
+        <label class="check"><input id="showHud" type="checkbox" /> Show on-page HUD</label>
+      </details>
+
+      <p class="hint">Tip: press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to toggle. Click any word on the page while listening to jump there.</p>
+      <p id="errorLine" class="error" hidden></p>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>
