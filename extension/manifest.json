@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Cadence Karaoke — Speak & Highlight",
+  "short_name": "Cadence Karaoke",
+  "version": "0.1.0",
+  "description": "Highlights web page text word-by-word as you speak aloud. Lowest-latency karaoke reading with Web Speech / Deepgram streaming.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "storage", "offscreen", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "dist/background.js"
+  },
+  "action": {
+    "default_popup": "dist/popup.html",
+    "default_title": "Cadence Karaoke — Start listening",
+    "default_icon": {
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["dist/content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "commands": {
+    "toggle-listen": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Toggle Cadence Karaoke listening on the active tab"
+    }
+  },
+  "icons": {
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

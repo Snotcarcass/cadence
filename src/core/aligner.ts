@@ -182,6 +182,27 @@ export class VoiceAligner {
       );
     }
 
+    // ── FAST PATH (lowest-latency): O(1) immediate-next-word advance ──
+    // Covers the fluent-reading hot case (1-2 fresh words matching the next
+    // script units) without the O(window × spoken) window search. Only when
+    // there is no unmatched carry-over to reconcile.
+    if (this.unmatchedBuffer.length === 0 && (delta.length === 1 || delta.length === 2)) {
+      const fast = this.tryFastAdvance(delta);
+      if (fast) {
+        this.cursorUnit = fast.endUnit;
+        this.consumeDelta(delta);
+        this.pendingJump = null;
+        if (update.isFinal) {
+          this.finalizeUtterance();
+        }
+        return this.makeResult(
+          this.isAtEnd() ? 'end' : 'tracking',
+          fast.score,
+          true,
+        );
+      }
+    }
+
     // Build evaluation sequence combining a small unmatched carry-over + fresh delta
     const combinedInput = [...this.unmatchedBuffer.slice(-5), ...delta];
     const prevCursor = this.cursorUnit;
@@ -198,16 +219,22 @@ export class VoiceAligner {
         ? this.alignSequenceInWindow(combinedInput, forwardStart, forwardEnd, true)
         : null;
 
+    // Lazy Zone 2 probe: only computed when the repeat guard could actually
+    // change the outcome (forward match skips >= 2 words, or no forward match).
+    // In the common fluent case (skip 0-1) this halves per-interim work.
+    const needsRepeatProbe =
+      !localMatch ||
+      !this.acceptLocalForwardMatch(localMatch, combinedInput.length) ||
+      localMatch.startUnit - forwardStart >= 2;
     const repeatProbe = delta.length >= 2 ? delta : combinedInput.slice(-4);
-    const repeatMatch =
-      this.cursorUnit >= 0
-        ? this.alignSequenceInWindow(
-            repeatProbe,
-            Math.max(0, this.cursorUnit - this.config.localRepeatWindow),
-            this.cursorUnit,
-            false,
-          )
-        : null;
+    const repeatMatch = needsRepeatProbe && this.cursorUnit >= 0
+      ? this.alignSequenceInWindow(
+          repeatProbe,
+          Math.max(0, this.cursorUnit - this.config.localRepeatWindow),
+          this.cursorUnit,
+          false,
+        )
+      : null;
 
     const isStrongRepeat = Boolean(
       repeatMatch &&
@@ -309,6 +336,50 @@ export class VoiceAligner {
         ? 'Repeated phrase — waiting for context word'
         : undefined,
     );
+  }
+
+  /**
+   * O(1) fast path for fluent reading: 1-2 fresh spoken words matching the
+   * immediate next script units (allowing the same <=2-word skip the full
+   * Zone 1 gate allows for single words). Returns null when the full window
+   * search is needed (stumble, jump, repeat, or low confidence).
+   */
+  private tryFastAdvance(delta: string[]): { endUnit: number; score: number } | null {
+    const units = this.script.units;
+    const next = this.cursorUnit + 1;
+    if (next >= units.length) return null;
+
+    if (delta.length === 1) {
+      const spoken = delta[0];
+      // Prefer the immediate next unit; allow skipping up to 2 units only
+      // for high-confidence matches (mirrors acceptLocalForwardMatch inputLen===1).
+      for (let j = next; j <= Math.min(units.length - 1, next + 2); j++) {
+        const sim = wordSimilarity(spoken, units[j].norm, units[j].homophoneKey);
+        if (sim >= 0.85) {
+          return { endUnit: j, score: sim };
+        }
+        // Immediate-next miss with low similarity: no point checking further
+        // skips for a single word — fall through to the full search.
+        if (j === next && sim < 0.5) break;
+      }
+      return null;
+    }
+
+    // delta.length === 2: both words must match sequentially from `next`
+    // (exact/homophone or strong fuzzy), allowing one skipped script unit
+    // between them. This is the dominant interim shape in fluent reading.
+    const s0 = delta[0];
+    const s1 = delta[1];
+    const sim0 = wordSimilarity(s0, units[next].norm, units[next].homophoneKey);
+    if (sim0 < 0.85) return null;
+    // Second word: immediate next unit, or one unit ahead (one skipped word).
+    for (let j = next + 1; j <= Math.min(units.length - 1, next + 2); j++) {
+      const sim1 = wordSimilarity(s1, units[j].norm, units[j].homophoneKey);
+      if (sim1 >= 0.85) {
+        return { endUnit: j, score: Math.min(1, (sim0 + sim1) / 2) };
+      }
+    }
+    return null;
   }
 
   private acceptLocalForwardMatch(match: WindowMatch, inputLen: number): boolean {
